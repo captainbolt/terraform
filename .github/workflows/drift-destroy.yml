@@ -186,7 +186,7 @@ jobs:
             ]
           }"
 
-            - name: Destroy Status
+      - name: Destroy Status
         run: |
           if [ "${{ steps.destroy.outcome }}" = "success" ]; then
             echo "### ✅ Infrastructure Destroyed Successfully" >> $GITHUB_STEP_SUMMARY
