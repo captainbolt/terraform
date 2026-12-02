@@ -43,14 +43,14 @@ jobs:
           fi
 
           if [[ "$BRANCH_NAME" == "main" ]]; then
-            echo "environment=prod" >> $GITHUB_OUTPUT
-            echo "ENVIRONMENT=prod" >> $GITHUB_ENV
+            TARGET_ENV="prod"
           else
-            echo "environment=dev" >> $GITHUB_OUTPUT
-            echo "ENVIRONMENT=dev" >> $GITHUB_ENV
+            TARGET_ENV="dev"
           fi
 
-          echo "Deploying to: $ENVIRONMENT"
+          echo "environment=$TARGET_ENV" >> $GITHUB_OUTPUT
+          echo "ENVIRONMENT=$TARGET_ENV" >> $GITHUB_ENV
+          echo "Deploying to: $TARGET_ENV"
 
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v2
@@ -78,12 +78,17 @@ jobs:
         id: validate
         run: terraform validate
 
+      # FIX: shell: bash enables "pipefail" so a failed plan is not hidden by tee
       - name: Terraform Plan
         id: plan
+        shell: bash
         run: |
           terraform plan -no-color -out=tfplan | tee plan_output.txt
         continue-on-error: true
 
+      # FIX: github-script does not use working-directory, so the file path
+      # must include the folder. Body is also built without indentation so
+      # GitHub does not render it as a code block.
       - name: Comment PR with Plan
         if: github.event_name == 'pull_request'
         uses: actions/github-script@v6
@@ -91,26 +96,29 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
             const fs = require('fs');
-            const planOutput = fs.readFileSync('plan_output.txt', 'utf8');
+            const planOutput = fs.readFileSync('drift-detection-code/plan_output.txt', 'utf8');
+            const fence = '`'.repeat(3);
 
-            const output = `#### Terraform Plan for \`${{ env.ENVIRONMENT }}\` Environment 🌍
+            const output = [
+              '#### Terraform Plan for `${{ env.ENVIRONMENT }}` Environment 🌍',
+              '',
+              '<details>',
+              '<summary>Show Plan</summary>',
+              '',
+              fence + 'terraform',
+              planOutput.slice(0, 60000),
+              fence,
+              '',
+              '</details>',
+              '',
+              '- **Format:** `${{ steps.fmt.outcome }}`',
+              '- **Validate:** `${{ steps.validate.outcome }}`',
+              '- **Plan:** `${{ steps.plan.outcome }}`',
+              '',
+              '*Pushed by: @${{ github.actor }}*'
+            ].join('\n');
 
-            <details>
-            <summary>Show Plan</summary>
-
-            \`\`\`terraform
-            ${planOutput.slice(0, 60000)}
-            \`\`\`
-
-            </details>
-
-            - **Format:** \`${{ steps.fmt.outcome }}\`
-            - **Validate:** \`${{ steps.validate.outcome }}\`
-            - **Plan:** \`${{ steps.plan.outcome }}\`
-
-            *Pushed by: @${{ github.actor }}*`;
-
-            github.rest.issues.createComment({
+            await github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -207,5 +215,7 @@ jobs:
           echo "### 🚀 Infrastructure Deployed Successfully" >> $GITHUB_STEP_SUMMARY
           echo "**Environment:** $ENVIRONMENT" >> $GITHUB_STEP_SUMMARY
           echo "**Region:** ${{ env.AWS_REGION }}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          terraform output >> $GITHUB_STEP_SUMMARYRY
           echo "" >> $GITHUB_STEP_SUMMARY
           terraform output >> $GITHUB_STEP_SUMMARY
