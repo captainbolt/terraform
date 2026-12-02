@@ -36,9 +36,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # FIX: user input goes through env: instead of being pasted into the script
       - name: Verify Destroy Confirmation
+        env:
+          CONFIRM: ${{ inputs.confirm_destroy }}
         run: |
-          if [ "${{ inputs.confirm_destroy }}" != "DESTROY" ]; then
+          if [ "$CONFIRM" != "DESTROY" ]; then
             echo "❌ Error: You must type 'DESTROY' exactly to confirm infrastructure deletion."
             echo "This is a safety measure to prevent accidental destruction."
             exit 1
@@ -60,7 +63,7 @@ jobs:
 
       - name: Terraform Init
         run: |
-          terraform init -backend-config="backend-${{ inputs.environment }}.hcl"
+          terraform init -reconfigure -backend-config="backend-${{ inputs.environment }}.hcl"
 
       - name: Terraform Destroy Plan
         id: destroy-plan
@@ -82,8 +85,11 @@ jobs:
           echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
           echo "</details>" >> $GITHUB_STEP_SUMMARY
 
+      # FIX: shell: bash enables "pipefail" so a failed destroy is not
+      # reported as a success
       - name: Terraform Destroy
         id: destroy
+        shell: bash
         run: |
           echo "🗑️ Destroying ${{ inputs.environment }} infrastructure..."
           terraform destroy -auto-approve -no-color | tee destroy_output.txt
@@ -103,28 +109,33 @@ jobs:
               destroyOutput = 'No output captured';
             }
 
+            const fence = '`'.repeat(3);
             const success = '${{ steps.destroy.outcome }}' === 'success';
-            const title = success 
+            const title = success
               ? '✅ Infrastructure Destroyed: ${{ inputs.environment }}'
               : '❌ Infrastructure Destroy Failed: ${{ inputs.environment }}';
 
-            const body = `### Infrastructure Destruction Report
-
-            **Environment:** \`${{ inputs.environment }}\`
-            **Status:** ${success ? '✅ Success' : '❌ Failed'}
-            **Triggered by:** @${{ github.actor }}
-            **Workflow Run:** [View Logs](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
-
-            <details>
-            <summary>Destroy Output</summary>
-
-            \`\`\`
-            ${destroyOutput.slice(0, 60000)}
-            \`\`\`
-
-            </details>
-
-            ${success ? '✅ All resources have been successfully destroyed.' : '⚠️ Some resources may not have been destroyed. Please review the logs and clean up manually if needed.'}`;
+            const body = [
+              '### Infrastructure Destruction Report',
+              '',
+              '**Environment:** `${{ inputs.environment }}`',
+              '**Status:** ' + (success ? '✅ Success' : '❌ Failed'),
+              '**Triggered by:** @${{ github.actor }}',
+              '**Workflow Run:** [View Logs](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})',
+              '',
+              '<details>',
+              '<summary>Destroy Output</summary>',
+              '',
+              fence,
+              destroyOutput.slice(0, 60000),
+              fence,
+              '',
+              '</details>',
+              '',
+              success
+                ? '✅ All resources have been successfully destroyed.'
+                : '⚠️ Some resources may not have been destroyed. Please review the logs and clean up manually if needed.'
+            ].join('\n');
 
             await github.rest.issues.create({
               owner: context.repo.owner,
@@ -153,7 +164,7 @@ jobs:
             STATUS_TEXT="Destroy Failed"
           fi
 
-          curl -X POST $SLACK_WEBHOOK_URL \
+          curl -X POST "$SLACK_WEBHOOK_URL" \
           -H 'Content-Type: application/json' \
           -d "{
             \"text\": \"$EMOJI Infrastructure $STATUS_TEXT\",
@@ -184,4 +195,5 @@ jobs:
             echo "### ❌ Infrastructure Destroy Failed" >> $GITHUB_STEP_SUMMARY
             echo "Some resources may still exist. Please check AWS console and logs." >> $GITHUB_STEP_SUMMARY
             exit 1
+          fi
           fi
