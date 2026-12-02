@@ -186,7 +186,7 @@ jobs:
             ]
           }"
 
-      - name: Destroy Status
+            - name: Destroy Status
         run: |
           if [ "${{ steps.destroy.outcome }}" = "success" ]; then
             echo "### ✅ Infrastructure Destroyed Successfully" >> $GITHUB_STEP_SUMMARY
@@ -195,5 +195,4 @@ jobs:
             echo "### ❌ Infrastructure Destroy Failed" >> $GITHUB_STEP_SUMMARY
             echo "Some resources may still exist. Please check AWS console and logs." >> $GITHUB_STEP_SUMMARY
             exit 1
-          fi
           fi
