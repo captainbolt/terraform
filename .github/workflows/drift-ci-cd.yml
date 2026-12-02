@@ -209,13 +209,11 @@ jobs:
           echo "### ℹ️ No Changes to Apply" >> $GITHUB_STEP_SUMMARY
           echo "Infrastructure is already up to date. No plan file was generated." >> $GITHUB_STEP_SUMMARY
 
-      - name: Output Infrastructure Info
+            - name: Output Infrastructure Info
         if: steps.check-plan.outputs.plan_exists == 'true'
         run: |
           echo "### 🚀 Infrastructure Deployed Successfully" >> $GITHUB_STEP_SUMMARY
           echo "**Environment:** $ENVIRONMENT" >> $GITHUB_STEP_SUMMARY
           echo "**Region:** ${{ env.AWS_REGION }}" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          terraform output >> $GITHUB_STEP_SUMMARYRY
           echo "" >> $GITHUB_STEP_SUMMARY
           terraform output >> $GITHUB_STEP_SUMMARY
